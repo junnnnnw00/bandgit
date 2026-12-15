@@ -7,8 +7,8 @@ class Bandgit < Formula
   sha256 "ac60a14d5ec9a4258f35a7bd7cb64092f30a2037c07763d39e29e248d81effdc"
   license "MIT"
 
-  depends_on "python@3.12"
-  depends_on "ffmpeg" => :recommended
+  depends_on "python@3.15"
+  depends_on "ffmpeg" => :optional
 
   resource "click" do
     url "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c0cf2e8317e03d97ed29bf4cac709fe328904ae92a38/click-8.5.1.tar.gz"
