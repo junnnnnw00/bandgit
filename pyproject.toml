@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=64.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bandgit"
+version = "0.1.0"
+description = "Git-style version control, cloud lazy-fetch, lock collaboration, and visual/audio diff for macOS GarageBand (.band) projects"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Junwoo Hong", email = "jwhong@postech.ac.kr" },
+]
+keywords = [
+    "garageband",
+    "logic-pro",
+    "version-control",
+    "git",
+    "music",
+    "daw",
+    "macos",
+    "audio-diff",
+    "collaboration",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: MacOS X",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Software Development :: Version Control",
+]
+dependencies = [
+    "click>=8.1.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+watch = ["watchdog>=3.0.0"]
+audio = ["numpy>=1.24.0"]
+keychain = ["keyring>=24.0.0"]
+all = ["watchdog>=3.0.0", "numpy>=1.24.0", "keyring>=24.0.0"]
+dev = ["pytest>=7.4.0", "pytest-cov>=4.1.0"]
+
+[project.scripts]
+bandgit = "bandgit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/junnnnnw00/bandgit"
+Repository = "https://github.com/junnnnnw00/bandgit"
+Issues = "https://github.com/junnnnnw00/bandgit/issues"
+Documentation = "https://github.com/junnnnnw00/bandgit#readme"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bandgit = ["web/*.html", "macos_hud/*.swift"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

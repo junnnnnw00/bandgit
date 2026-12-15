@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>bandgit — GarageBand Version Control &amp; Diff</title>
+<style>
+  :root {
+    --bg: #16171b;
+    --panel: #1f2128;
+    --panel-2: #272a33;
+    --border: #323643;
+    --text: #eef0f6;
+    --muted: #9aa1b3;
+    --accent: #4c8dff;
+    --accent-2: #7c5cff;
+    --green: #3ddc97;
+    --amber: #ffb84d;
+    --red: #ff5c77;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    background: rgba(24, 26, 32, 0.92);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill.green { color: var(--green); border-color: rgba(61,220,151,.35); background: rgba(61,220,151,.08); }
+  .pill.amber { color: var(--amber); border-color: rgba(255,184,77,.35); background: rgba(255,184,77,.08); }
+  .pill.red { color: var(--red); border-color: rgba(255,92,119,.35); background: rgba(255,92,119,.08); }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel-2);
+    color: var(--text); padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  button:hover { background: #303442; border-color: #464c5f; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #3b7ef5; }
+  button.danger { background: rgba(255,92,119,.15); border-color: rgba(255,92,119,.4); color: var(--red); }
+  input[type="text"], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 9px; font-size: 12px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    min-height: calc(100vh - 54px);
+  }
+  body.hud-mode .layout { grid-template-columns: 1fr; }
+  body.hud-mode header { padding: 8px 10px; }
+  body.hud-mode .hide-hud { display: none !important; }
+  .sidebar {
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    background: #191b20;
+    overflow-y: auto;
+    max-height: calc(100vh - 54px);
+  }
+  .main { padding: 16px 20px; overflow-y: auto; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .card h3 {
+    margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+  }
+  .snap-box { display: flex; gap: 6px; margin-bottom: 10px; }
+  .snap-box input { flex: 1; }
+  .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+  .filter-bar button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .commit-item {
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+    margin-bottom: 8px; background: var(--panel); transition: border-color .15s;
+  }
+  .commit-item.sel-a { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .commit-item.sel-b { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+  .commit-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .commit-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--accent); }
+  .commit-msg { font-weight: 600; margin-bottom: 4px; word-break: break-word; }
+  .commit-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .commit-btns { display: flex; gap: 4px; margin-top: 7px; }
+  .commit-btns button { padding: 3px 7px; font-size: 11px; }
+  .tag-kind { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+  .tag-kind.milestone { background: rgba(76,141,255,.18); color: var(--accent); }
+  .tag-kind.auto { background: rgba(154,161,179,.16); color: var(--muted); }
+  .tag-kind.safety { background: rgba(255,184,77,.18); color: var(--amber); }
+
+  /* Mixer diff rows */
+  .track-row {
+    display: grid; grid-template-columns: 170px 1fr 120px; gap: 10px; align-items: center;
+    padding: 8px 10px; border-radius: 7px; background: var(--panel-2); margin-bottom: 6px;
+    border-left: 3px solid transparent;
+  }
+  .track-row.changed { border-left-color: var(--amber); background: rgba(255,184,77,.07); }
+  .track-name { font-weight: 600; }
+  .track-sub { font-size: 11px; color: var(--muted); }
+  .fader-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .bar-bg { height: 7px; background: #14161b; border-radius: 99px; overflow: hidden; position: relative; }
+  .bar-a { height: 100%; background: var(--accent); opacity: .7; border-radius: 99px; }
+  .bar-b { height: 100%; background: var(--green); border-radius: 99px; }
+  .badge { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 11px; background: #181a20; margin: 2px 3px 0 0; }
+  .badge.diff { color: var(--amber); border: 1px solid rgba(255,184,77,.35); }
+
+  /* A/B Audio Player */
+  .ab-box { display: flex; flex-direction: column; gap: 10px; }
+  .ab-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ab-toggle {
+    display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .ab-toggle button { border: none; border-radius: 0; padding: 7px 18px; }
+  .ab-toggle button.active-a { background: var(--accent); color: #fff; }
+  .ab-toggle button.active-b { background: var(--green); color: #111; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .metric-card { background: var(--panel-2); border-radius: 8px; padding: 9px 10px; }
+  .metric-label { font-size: 11px; color: var(--muted); }
+  .metric-val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+  .metric-delta { font-size: 11px; color: var(--amber); }
+  .wave-canvas { width: 100%; height: 64px; background: #12141a; border-radius: 8px; cursor: pointer; }
+  .toast {
+    position: fixed; bottom: 16px; right: 16px; background: var(--panel-2);
+    border: 1px solid var(--accent); padding: 9px 14px; border-radius: 8px;
+    font-weight: 600; display: none; z-index: 99;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>🎸 bandgit</span>
+    <span id="projName" class="pill">Loading…</span>
+    <span id="branchPill" class="pill green">main</span>
+    <span id="lockPill" class="pill">Unlocked</span>
+  </div>
+  <div class="actions">
+    <button id="btnLock" onclick="toggleLock()">🔒 Lock</button>
+    <button onclick="refreshAll()">↻ Refresh</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="snap-box">
+      <input id="snapMsg" type="text" placeholder="Milestone message (optional)…" />
+      <button class="primary" onclick="takeSnapshot()">📸 Snap</button>
+    </div>
+    <div class="filter-bar">
+      <button id="fAll" class="active" onclick="setFilter(false)">All Saves</button>
+      <button id="fMile" onclick="setFilter(true)">★ Milestones</button>
+      <button onclick="compareWorking()">Working Diff</button>
+    </div>
+    <div id="commitList"></div>
+  </aside>
+
+  <main class="main">
+    <div class="card">
+      <h3>
+        <span id="diffTitle">Version Comparison</span>
+        <span id="diffSub" style="font-weight:400;text-transform:none;"></span>
+      </h3>
+      <div id="summaryBox">Select two versions (A and B) from the timeline to compare.</div>
+    </div>
+
+    <div class="card" id="abCard" style="display:none;">
+      <h3><span>🎧 Audio Bounce A/B Compare</span><span id="abTime">0:00 / 0:00</span></h3>
+      <div class="ab-box">
+        <div class="ab-controls">
+          <button id="abPlayBtn" class="primary" onclick="toggleABPlay()">▶ Play</button>
+          <div class="ab-toggle">
+            <button id="btnA" class="active-a" onclick="selectDeck('A')">A (Before)</button>
+            <button id="btnB" onclick="selectDeck('B')">B (After)</button>
+          </div>
+          <span class="pill">Press <kbd>Space</kbd> Play · <kbd>Tab</kbd> A/B Switch</span>
+        </div>
+        <canvas id="waveCanvas" class="wave-canvas" width="900" height="64"></canvas>
+        <div id="audioMetrics" class="metrics-grid"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3><span>🎚️ Track &amp; Mixer Diff</span><span id="trackCount"></span></h3>
+      <div id="tracksBox"></div>
+    </div>
+
+    <div class="card hide-hud">
+      <h3><span>📁 File Changes</span><span id="fileCount"></span></h3>
+      <div id="filesBox"></div>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get('hud') === '1') document.body.classList.add('hud-mode');
+
+let state = {
+  commits: [],
+  milestonesOnly: false,
+  selA: null,
+  selB: 'working',
+  lock: null,
+};
+
+let audioA = null, audioB = null, activeDeck = 'A', playing = false, rafId = null;
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.style.display = 'none', 2800);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+async function refreshAll() {
+  const st = await api('/api/status');
+  document.getElementById('projName').textContent = st.project_name || 'GarageBand';
+  document.getElementById('branchPill').textContent = '⎇ ' + st.branch;
+  state.lock = st.lock;
+  const lp = document.getElementById('lockPill');
+  const bl = document.getElementById('btnLock');
+  if (st.lock) {
+    lp.textContent = '🔒 Locked by ' + st.lock.owner;
+    lp.className = 'pill amber';
+    bl.textContent = '🔓 Unlock';
+  } else {
+    lp.textContent = '🔓 Unlocked';
+    lp.className = 'pill';
+    bl.textContent = '🔒 Lock';
+  }
+
+  const res = await api('/api/commits?milestones=' + (state.milestonesOnly ? '1' : '0'));
+  state.commits = res.commits;
+  if (!state.selA && state.commits.length >= 2) {
+    state.selA = state.commits[1].id;
+    state.selB = state.commits[0].id;
+  } else if (!state.selA && state.commits.length === 1) {
+    state.selA = state.commits[0].id;
+    state.selB = 'working';
+  }
+  renderCommits();
+  await loadDiff();
+}
+
+function setFilter(milestones) {
+  state.milestonesOnly = milestones;
+  document.getElementById('fAll').classList.toggle('active', !milestones);
+  document.getElementById('fMile').classList.toggle('active', milestones);
+  refreshAll();
+}
+
+function renderCommits() {
+  const box = document.getElementById('commitList');
+  if (!state.commits.length) {
+    box.innerHTML = '<div style="color:var(--muted)">No snapshots yet.</div>';
+    return;
+  }
+  box.innerHTML = state.commits.map(c => {
+    const cls = (c.id === state.selA ? ' sel-a' : '') + (c.id === state.selB ? ' sel-b' : '');
+    const bounceTag = c.has_bounce ? ' 🎧' : '';
+    return `
+      <div class="commit-item${cls}">
+        <div class="commit-head">
+          <span class="commit-id">${c.short_id}${bounceTag}</span>
+          <span class="tag-kind ${c.kind}">${c.kind}</span>
+        </div>
+        <div class="commit-msg">${esc(c.message)}</div>
+        <div class="commit-meta">
+          <span>${esc(c.timestamp.replace('T',' ').replace('Z',''))}</span>
+          <span>${c.bpm ? c.bpm + ' BPM' : ''}</span>
+        </div>
+        <div class="commit-btns">
+          <button onclick="pickA('${c.id}')">Set A</button>
+          <button onclick="pickB('${c.id}')">Set B</button>
+          <button class="danger" onclick="restoreCommit('${c.id}', '${c.short_id}')">↩ Restore</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function pickA(id) { state.selA = id; renderCommits(); loadDiff(); }
+function pickB(id) { state.selB = id; renderCommits(); loadDiff(); }
+function compareWorking() {
+  if (state.commits.length) state.selA = state.commits[0].id;
+  state.selB = 'working';
+  renderCommits();
+  loadDiff();
+}
+
+async function loadDiff() {
+  if (!state.selA) return;
+  const q = new URLSearchParams({ a: state.selA, b: state.selB || 'working' });
+  const d = await api('/api/diff?' + q.toString());
+  document.getElementById('diffTitle').textContent = `Compare: ${d.from_label}  →  ${d.to_label}`;
+  document.getElementById('diffSub').textContent = d.has_changes ? `${d.file_changes.length} file(s) changed` : 'Identical';
+
+  const sb = document.getElementById('summaryBox');
+  if (!d.has_changes) {
+    sb.innerHTML = '<span style="color:var(--green)">✓ No differences between selected versions.</span>';
+  } else {
+    sb.innerHTML = '<ul style="margin:0;padding-left:18px">' +
+      (d.summary.length ? d.summary : ['Files modified']).map(s => `<li>${esc(s)}</li>`).join('') + '</ul>';
+  }
+
+  // Render tracks
+  const tb = document.getElementById('tracksBox');
+  const changedByCh = {};
+  (d.track_changes || []).forEach(tc => changedByCh[tc.channel_id] = tc);
+  const tracksA = {};
+  (d.tracks_a || []).forEach(t => tracksA[t.channel_id] = t);
+  const tracksB = d.tracks_b && d.tracks_b.length ? d.tracks_b : (d.tracks_a || []);
+  document.getElementById('trackCount').textContent = `${tracksB.length} tracks`;
+
+  tb.innerHTML = tracksB.map(t => {
+    const prev = tracksA[t.channel_id] || t;
+    const chg = changedByCh[t.channel_id];
+    const pctA = Math.round((prev.volume / 127) * 100);
+    const pctB = Math.round((t.volume / 127) * 100);
+    const dbStr = t.volume_db === null ? '-∞ dB' : (t.volume_db >= 0 ? '+' : '') + t.volume_db + ' dB';
+    const plugins = (t.plugins || []).map(p => `<span class="badge">${esc(p.name)}${p.preset ? ' · ' + esc(p.preset) : ''}</span>`).join('');
+    const diffBadges = chg ? chg.changes.map(c => `<span class="badge diff">⚡ ${esc(c)}</span>`).join('') : '';
+    return `
+      <div class="track-row ${chg ? 'changed' : ''}">
+        <div>
+          <div class="track-name">${esc(t.name)}</div>
+          <div class="track-sub">${esc(t.channel_id)} · Pan ${esc(t.pan_display)}</div>
+        </div>
+        <div class="fader-wrap">
+          ${chg ? `<div class="bar-bg" title="Before: ${prev.volume}"><div class="bar-a" style="width:${pctA}%"></div></div>` : ''}
+          <div class="bar-bg" title="After: ${t.volume}"><div class="bar-b" style="width:${pctB}%"></div></div>
+          <div>${diffBadges || plugins}</div>
+        </div>
+        <div style="text-align:right;font-family:ui-monospace,monospace;">
+          <div><strong>${t.volume}</strong> / 127</div>
+          <div class="track-sub">${dbStr}</div>
+        </div>
+      </div>
+    `;
+  }).join('') || '<div style="color:var(--muted)">No parsed track records.</div>';
+
+  // Render files
+  document.getElementById('fileCount').textContent = `${d.file_changes.length} files`;
+  document.getElementById('filesBox').innerHTML = d.file_changes.length ? `
+    <table>
+      <thead><tr><th>Status</th><th>Category</th><th>Path</th><th>Size</th></tr></thead>
+      <tbody>${d.file_changes.map(f => `
+        <tr>
+          <td><strong>${esc(f.status)}</strong></td>
+          <td>${esc(f.category)}</td>
+          <td style="font-family:ui-monospace,monospace">${esc(f.path)}</td>
+          <td>${fmtBytes(f.new_size ?? f.old_size ?? 0)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>` : '<div style="color:var(--muted)">No file changes.</div>';
+
+  setupAudioAB(d);
+}
+
+function setupAudioAB(d) {
+  stopAB();
+  const card = document.getElementById('abCard');
+  const cA = state.commits.find(c => c.id === state.selA);
+  const cB = state.commits.find(c => c.id === state.selB);
+  if (!cA || !cB || !cA.has_bounce || !cB.has_bounce) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+  audioA = new Audio('/api/bounce/' + cA.id);
+  audioB = new Audio('/api/bounce/' + cB.id);
+  audioA.preload = 'auto';
+  audioB.preload = 'auto';
+  selectDeck('A');
+
+  const ad = d.audio_diff;
+  if (ad) {
+    const mA = ad.a, mB = ad.b, dl = ad.deltas;
+    const items = [
+      ['Integrated LUFS', mA.integrated_lufs, mB.integrated_lufs, dl.integrated_lufs, 'LUFS'],
+      ['True Peak', mA.true_peak_dbtp, mB.true_peak_dbtp, dl.true_peak_dbtp, 'dBTP'],
+      ['Low (20-250Hz)', mA.band_low_db, mB.band_low_db, dl.band_low_db, 'dB'],
+      ['Mid (250-4kHz)', mA.band_mid_db, mB.band_mid_db, dl.band_mid_db, 'dB'],
+      ['High (4k-20kHz)', mA.band_high_db, mB.band_high_db, dl.band_high_db, 'dB'],
+      ['Stereo Width', mA.stereo_width, mB.stereo_width, dl.stereo_width, ''],
+    ];
+    document.getElementById('audioMetrics').innerHTML = items.map(([lbl, va, vb, dv, unit]) => `
+      <div class="metric-card">
+        <div class="metric-label">${lbl}</div>
+        <div class="metric-val">${va ?? '—'} → ${vb ?? '—'} <small>${unit}</small></div>
+        <div class="metric-delta">Δ ${dv !== null && dv !== undefined ? (dv > 0 ? '+' + dv : dv) : '—'} ${unit}</div>
+      </div>`).join('');
+    drawWave(mA.waveform_peaks || [], mB.waveform_peaks || []);
+  }
+}
+
+function drawWave(peaksA, peaksB) {
+  const cv = document.getElementById('waveCanvas');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const n = Math.max(peaksA.length, peaksB.length);
+  if (!n) return;
+  const w = cv.width / n;
+  for (let i = 0; i < n; i++) {
+    const hA = (peaksA[i] || 0) * (cv.height * 0.45);
+    const hB = (peaksB[i] || 0) * (cv.height * 0.45);
+    ctx.fillStyle = 'rgba(76, 141, 255, 0.75)';
+    ctx.fillRect(i * w, cv.height / 2 - hA, Math.max(2, w - 2), hA);
+    ctx.fillStyle = 'rgba(61, 220, 151, 0.75)';
+    ctx.fillRect(i * w, cv.height / 2, Math.max(2, w - 2), hB);
+  }
+}
+
+function selectDeck(deck) {
+  activeDeck = deck;
+  if (audioA && audioB) {
+    audioA.muted = (deck !== 'A');
+    audioB.muted = (deck !== 'B');
+  }
+  document.getElementById('btnA').className = deck === 'A' ? 'active-a' : '';
+  document.getElementById('btnB').className = deck === 'B' ? 'active-b' : '';
+}
+
+function toggleABPlay() {
+  if (!audioA || !audioB) return;
+  if (playing) {
+    audioA.pause(); audioB.pause(); playing = false;
+    document.getElementById('abPlayBtn').textContent = '▶ Play';
+  } else {
+    audioB.currentTime = audioA.currentTime;
+    audioA.play(); audioB.play(); playing = true;
+    document.getElementById('abPlayBtn').textContent = '⏸ Pause';
+    tickAB();
+  }
+}
+
+function stopAB() {
+  if (audioA) { audioA.pause(); audioA = null; }
+  if (audioB) { audioB.pause(); audioB = null; }
+  playing = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  const btn = document.getElementById('abPlayBtn');
+  if (btn) btn.textContent = '▶ Play';
+}
+
+function tickAB() {
+  if (!playing || !audioA) return;
+  const cur = fmtTime(audioA.currentTime);
+  const dur = fmtTime(audioA.duration || 0);
+  document.getElementById('abTime').textContent = `${cur} / ${dur} (${activeDeck})`;
+  rafId = requestAnimationFrame(tickAB);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Tab' && audioA && audioB) {
+    e.preventDefault();
+    selectDeck(activeDeck === 'A' ? 'B' : 'A');
+  } else if (e.code === 'Space' && audioA && audioB) {
+    e.preventDefault();
+    toggleABPlay();
+  }
+});
+
+async function takeSnapshot() {
+  const input = document.getElementById('snapMsg');
+  try {
+    const res = await api('/api/snapshot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: input.value, kind: 'milestone' }),
+    });
+    input.value = '';
+    toast(res.created ? '📸 Snapshot saved: ' + res.commit_id.slice(0,8) : res.message);
+    await refreshAll();
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function restoreCommit(id, shortId) {
+  if (!confirm(`Restore version ${shortId}?\n(Uncommitted changes will be auto-saved as a safety backup first.)`)) return;
+  try {
+    const res = await api('/api/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: id }),
+    });
+    toast('↩ Restored ' + shortId + (res.backup_commit_id ? ' (backup: ' + res.backup_commit_id.slice(0,8) + ')' : ''));
+    await refreshAll();
+  } catch (e) { toast('Restore failed: ' + e.message); }
+}
+
+async function toggleLock() {
+  try {
+    if (state.lock) {
+      await api('/api/unlock', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+      toast('🔓 Project unlocked');
+    } else {
+      const note = prompt('Lock note (optional, e.g. "Mixing drums"):', '') || '';
+      await api('/api/lock', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ message: note }) });
+      toast('🔒 Lock acquired');
+    }
+    await refreshAll();
+  } catch (e) { toast('Lock error: ' + e.message); }
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n/1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n/1048576).toFixed(1) + ' MB';
+  return (n/1073741824).toFixed(2) + ' GB';
+}
+function fmtTime(s) {
+  if (!isFinite(s)) return '0:00';
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return `${m}:${sec < 10 ? '0' : ''}${sec}`;
+}
+
+refreshAll();
+</script>
+</body>
+</html>
