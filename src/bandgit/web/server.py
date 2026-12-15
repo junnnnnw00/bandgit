@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from ..cloud.sync import CloudSync
 from ..collab import LockError, LockManager
 from ..repo import BandRepo
 
@@ -25,6 +26,12 @@ class BandGitWebApp:
         self.repo = repo
         self.bounce_cache_dir = Path(tempfile.mkdtemp(prefix="bandgit_web_bounces_"))
         self.lock_mgr = LockManager(repo)
+        self.sync = CloudSync(repo)
+
+    def _cloud_fetcher(self):
+        if not self.repo.config.remote.storage_type:
+            return None
+        return lambda cid: self.sync.fetch_chunks([cid])
 
     def handle_get(self, raw_path: str) -> tuple[int, str, bytes]:
         parsed = urllib.parse.urlparse(raw_path)
@@ -110,7 +117,9 @@ class BandGitWebApp:
             if path.startswith("/api/bounce/"):
                 ref = path[len("/api/bounce/") :]
                 commit = self.repo.get_commit(ref)
-                out = self.repo.materialize_bounce(commit, self.bounce_cache_dir)
+                out = self.repo.materialize_bounce(
+                    commit, self.bounce_cache_dir, fetch_missing=self._cloud_fetcher()
+                )
                 if not out or not out.is_file():
                     return self._json({"error": "No bounce attached to this commit"}, status=404)
                 ctype = mimetypes.guess_type(out.name)[0] or "audio/wav"
@@ -135,7 +144,9 @@ class BandGitWebApp:
                 ref = str(body.get("ref", "")).strip()
                 if not ref:
                     raise ValueError("Missing 'ref'")
-                res = self.repo.restore(ref, safety_backup=True)
+                res = self.repo.restore(
+                    ref, safety_backup=True, fetch_missing=self._cloud_fetcher()
+                )
                 return self._json({"ok": True, **res})
 
             if path == "/api/lock":
@@ -153,6 +164,14 @@ class BandGitWebApp:
                 switch = bool(body.get("switch", True))
                 cid = self.repo.create_branch(name, switch=switch)
                 return self._json({"ok": True, "branch": name, "commit_id": cid})
+
+            if path == "/api/sync":
+                prune = bool(body.get("prune", True))
+                push_res = self.sync.push()
+                prune_res: dict[str, Any] = {}
+                if prune and self.repo.config.remote.storage_type:
+                    prune_res = self.sync.prune_local_audio(keep_head=False)
+                return self._json({"ok": True, "push": push_res, "prune": prune_res})
 
             return self._json({"error": "Not found"}, status=404)
         except LockError as exc:

@@ -151,9 +151,17 @@ class CloudSync:
         if self.repo.config.remote.storage_type:
             store = self.object_store
             local_available = [cid for cid in sorted(all_chunks) if self.repo.store.has_chunk(cid)]
+            # Fetch remote chunk index in a single ListObjectsV2 call (orders of magnitude
+            # faster than per-chunk HEAD requests over WAN / Cloudflare R2!)
+            try:
+                remote_existing = store.list_chunks()
+            except Exception:
+                remote_existing = None
+
             total = len(local_available)
             for idx, cid in enumerate(local_available, 1):
-                if store.exists(cid):
+                already = (cid in remote_existing) if remote_existing is not None else store.exists(cid)
+                if already:
                     skipped += 1
                 else:
                     blob = self.repo.store.get_encoded_chunk(cid)

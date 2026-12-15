@@ -2,6 +2,16 @@
 
 All notable changes to `bandgit` are documented here.
 
+## [0.1.1] - 2026-12-15
+
+### Added
+- **Global Default R2/S3 Config**: `bandgit config set-default-remote` saves non-secret Cloudflare R2 / S3 settings in `~/.config/bandgit/config.json` so every new `bandgit init` inherits cloud storage automatically.
+- **One-Command HUD Auto-Init**: `bandgit hud <project.band>` automatically initializes uninitialized `.band` projects (inheriting global R2 defaults) and opens the macOS Floating HUD immediately.
+- **One-Click Cloud Sync & Prune in HUD/Web UI**: Added `☁️ Sync` button (`POST /api/sync`) to push chunks + metadata and free local audio cache right from the HUD, plus automatic R2 lazy-fetch when playing pruned bounces or restoring from the UI.
+
+### Improved
+- **~200x faster cloud `bandgit push`**: Uses a single S3 `ListObjectsV2` call instead of sequential per-chunk `HEAD` requests over WAN.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

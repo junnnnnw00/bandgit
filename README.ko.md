@@ -87,20 +87,24 @@ bandgit undo -p ~/Music/GarageBand/meaningful_stone.band
 자격 증명은 **절대 코드나 저장소(`project.json`)에 저장하지 않고** macOS 키체인 또는 환경 변수에서만 읽습니다.
 
 ```bash
-# 1. macOS 키체인에 R2/S3 키 저장
+# 1. macOS 키체인에 R2/S3 키 저장 (최초 1회)
 bandgit auth set-s3
 
-# 2. GitHub 메타데이터 저장소 + Cloudflare R2 버킷 연결
-bandgit remote set -p ~/Music/GarageBand/meaningful_stone.band \
-  --git-url https://github.com/<아이디>/meaningful-stone-meta.git \
+# 2. 전역 기본 R2 버킷 등록 (최초 1회 — 이후 모든 `bandgit init` / `bandgit hud`에 자동 적용!)
+bandgit config set-default-remote \
   --s3-endpoint https://<account-id>.r2.cloudflarestorage.com \
   --s3-bucket garageband-chunks
 
-# 3. 업로드 및 로컬 오디오 캐시 정리
-bandgit push -p ~/Music/GarageBand/meaningful_stone.band
-bandgit prune-local -p ~/Music/GarageBand/meaningful_stone.band --keep-head
+# 3. 새 프로젝트는 그냥 `bandgit hud` 한 줄이면 자동 초기화 + R2 연결 + HUD 실행 완료!
+bandgit hud ~/Music/GarageBand/new_song.band
 
-# 4. 협업: 락 잡고 작업 시작 → 끝나면 스냅샷+푸시+락 해제
+# 4. (선택) GitHub 메타데이터 저장소 연결 후 업로드 및 로컬 오디오 캐시 정리
+bandgit remote set -p ~/Music/GarageBand/meaningful_stone.band \
+  --git-url https://github.com/<아이디>/meaningful-stone-meta.git
+bandgit push -p ~/Music/GarageBand/meaningful_stone.band
+bandgit prune-local -p ~/Music/GarageBand/meaningful_stone.band
+
+# 5. 협업: 락 잡고 작업 시작 → 끝나면 스냅샷+푸시+락 해제
 bandgit checkout-lock -p ~/Music/GarageBand/meaningful_stone.band -m "드럼 믹싱 중"
 bandgit checkin -p ~/Music/GarageBand/meaningful_stone.band -m "드럼 믹싱 완료"
 ```

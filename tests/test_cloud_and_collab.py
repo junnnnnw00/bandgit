@@ -96,3 +96,27 @@ def test_cloud_push_clone_lazy_fetch_prune_and_locks(tmp_path: Path) -> None:
     co = lm_b.checkout_lock(message="Vocals pass", owner="bob", light=True)
     assert co["lock"].owner == "bob"
     assert repo_b.head_commit_id() == ci["commit"].id
+
+
+def test_global_default_remote_inherited_on_init(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bandgit.config import RemoteConfig, save_global_default_remote
+
+    cfg_file = tmp_path / "global_config.json"
+    monkeypatch.setenv("BANDGIT_GLOBAL_CONFIG", str(cfg_file))
+
+    save_global_default_remote(
+        RemoteConfig(
+            storage_type="s3",
+            s3_endpoint="https://acct.r2.cloudflarestorage.com",
+            s3_bucket="shared-gb-chunks",
+            s3_region="auto",
+            s3_prefix="chunks",
+        )
+    )
+
+    band = make_synthetic_band(tmp_path / "fresh.band")
+    repo, _ = BandRepo.init(band, message="Zero-config init")
+    assert repo.config.remote.storage_type == "s3"
+    assert repo.config.remote.s3_endpoint == "https://acct.r2.cloudflarestorage.com"
+    assert repo.config.remote.s3_bucket == "shared-gb-chunks"
+    assert repo.config.remote.git_url == ""

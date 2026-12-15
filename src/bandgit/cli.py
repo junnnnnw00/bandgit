@@ -25,7 +25,14 @@ from .cloud.credentials import (
 )
 from .cloud.sync import CloudSync
 from .collab import LockError, LockManager
-from .config import resolve_repo_and_band
+from .config import (
+    RemoteConfig,
+    clear_global_default_remote,
+    global_config_path,
+    load_global_default_remote,
+    resolve_repo_and_band,
+    save_global_default_remote,
+)
 from .parser.bundle import parse_bundle_metadata
 from .parser.projectdata import parse_projectdata
 from .repo import BandRepo
@@ -85,11 +92,18 @@ def cmd_init(band_path: Path, message: str, bounce: Path | None, no_initial_snap
         raise SystemExit(1)
 
     stats = repo.storage_stats()
+    remote_line = (
+        f"\nCloud   : [green]{repo.config.remote.storage_type}[/green] "
+        f"({repo.config.remote.s3_bucket or repo.config.remote.local_storage_path}) [dim](inherited from global default)[/dim]"
+        if repo.config.remote.storage_type
+        else ""
+    )
     console.print(
         Panel.fit(
             f"[bold green]Initialized bandgit repository[/bold green]\n"
             f"Project : [cyan]{repo.band_path}[/cyan]\n"
-            f"Repo    : [dim]{repo.repo_dir}[/dim]\n"
+            f"Repo    : [dim]{repo.repo_dir}[/dim]"
+            f"{remote_line}\n"
             + (
                 f"Commit  : [yellow]{commit.id[:8]}[/yellow] — {commit.message}\n"
                 f"Tracks  : {len(commit.project_state.tracks)} | "
@@ -495,6 +509,60 @@ def cmd_bounce(audio_file: Path, project: str | None, ref: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+@main.group("config")
+def grp_config() -> None:
+    """Manage user-global default settings (~/.config/bandgit/config.json, no secrets)."""
+
+
+@grp_config.command("set-default-remote")
+@click.option("--s3-endpoint", default=None, help="Default S3/Cloudflare R2 endpoint URL.")
+@click.option("--s3-bucket", default=None, help="Default S3/R2 bucket name.")
+@click.option("--s3-region", default="auto", help="Default S3 region (default: auto).")
+@click.option("--s3-prefix", default="chunks", help="Default object prefix (default: chunks).")
+@click.option("--local-storage", type=click.Path(path_type=Path), default=None, help="Default local folder chunk store.")
+def cmd_config_set_default_remote(
+    s3_endpoint: str | None,
+    s3_bucket: str | None,
+    s3_region: str,
+    s3_prefix: str,
+    local_storage: Path | None,
+) -> None:
+    """Set global default R2/S3 chunk storage so every `bandgit init` uses it automatically."""
+    remote = load_global_default_remote()
+    if local_storage is not None:
+        remote.storage_type = "local"
+        remote.local_storage_path = str(local_storage.expanduser().resolve())
+        remote.s3_prefix = s3_prefix
+    else:
+        if not s3_endpoint or not s3_bucket:
+            console.print("[red]Error:[/red] Provide --s3-endpoint and --s3-bucket (or --local-storage).")
+            raise SystemExit(1)
+        remote.storage_type = "s3"
+        remote.s3_endpoint = s3_endpoint.strip()
+        remote.s3_bucket = s3_bucket.strip()
+        remote.s3_region = s3_region.strip() or "auto"
+        remote.s3_prefix = s3_prefix.strip() or "chunks"
+
+    p = save_global_default_remote(remote)
+    console.print(f"[green]✓ Saved global default remote to {p}[/green]")
+    console.print_json(json.dumps(remote.to_dict(), indent=2))
+
+
+@grp_config.command("show")
+def cmd_config_show() -> None:
+    """Display global default settings."""
+    remote = load_global_default_remote()
+    console.print(f"[dim]Config path: {global_config_path()}[/dim]")
+    console.print_json(json.dumps(remote.to_dict(), indent=2))
+
+
+@grp_config.command("clear-default-remote")
+def cmd_config_clear_default_remote() -> None:
+    """Clear saved global default remote settings."""
+    clear_global_default_remote()
+    console.print("[yellow]Cleared global default remote settings.[/yellow]")
+
+
 @main.group("auth")
 def grp_auth() -> None:
     """Manage S3/Cloudflare R2 credentials securely in macOS Keychain (never in repo)."""
@@ -835,13 +903,28 @@ def cmd_web(project: str | None, port: int, no_open: bool) -> None:
 @click.argument("band_path", required=False, default=None)
 @click.option("--port", default=0, help="Local API port (0 = auto-pick).")
 @click.option("--no-watch", is_flag=True, help="Disable auto-snapshot watcher while HUD is open.")
-def cmd_hud(band_path: str | None, port: int, no_watch: bool) -> None:
-    """Launch the native macOS Floating HUD + Menu Bar companion over GarageBand!"""
+@click.option("--no-auto-init", is_flag=True, help="Do not auto-initialize an uninitialized .band package.")
+def cmd_hud(band_path: str | None, port: int, no_watch: bool, no_auto_init: bool) -> None:
+    """Launch the native macOS Floating HUD + Menu Bar companion over GarageBand!
+
+    If given a `.band` package that hasn't been initialized yet, automatically
+    initializes it (inheriting your global R2 default remote) before opening the HUD.
+    """
     if sys.platform != "darwin":
         console.print("[red]Error:[/red] The GarageBand Floating HUD is macOS-only. Use `bandgit web` instead.")
         raise SystemExit(1)
 
-    repo = _open_repo(band_path)
+    try:
+        repo_dir, bp = resolve_repo_and_band(band_path)
+        repo = BandRepo(repo_dir, bp)
+    except FileNotFoundError:
+        if not no_auto_init and band_path and Path(band_path).expanduser().suffix == ".band" and Path(band_path).expanduser().is_dir():
+            console.print(f"[cyan]Auto-initializing bandgit for {Path(band_path).name}…[/cyan]")
+            repo, c = BandRepo.init(Path(band_path).expanduser().resolve(), message="Initial snapshot")
+            if c:
+                console.print(f"[green]✓ Initialized ({c.id[:8]})[/green]")
+        else:
+            repo = _open_repo(band_path)
     hud_bin = _ensure_macos_hud_binary()
 
     server = create_server(repo, host="127.0.0.1", port=port)

@@ -128,22 +128,24 @@ bandgit daemon install -p ~/Music/GarageBand/meaningful_stone.band
 **Security guarantee:** Credentials are **never** written to `project.json` or any repo file. They are read strictly from **macOS Keychain** or environment variables.
 
 ```bash
-# 1. Store your Cloudflare R2 / S3 credentials in macOS Keychain
+# 1. Store your Cloudflare R2 / S3 credentials in macOS Keychain (one-time)
 bandgit auth set-s3
 # (Or export BANDGIT_S3_ACCESS_KEY_ID and BANDGIT_S3_SECRET_ACCESS_KEY)
 
-# 2. Attach your GitHub metadata repo and R2 bucket
-bandgit remote set -p ~/Music/GarageBand/meaningful_stone.band \
-  --git-url https://github.com/<you>/meaningful-stone-meta.git \
+# 2. Save global default R2 bucket so every future `bandgit init` & `bandgit hud` uses it automatically!
+bandgit config set-default-remote \
   --s3-endpoint https://<account-id>.r2.cloudflarestorage.com \
   --s3-bucket garageband-chunks \
   --s3-region auto
 
-# 3. Push deduplicated chunks to R2 + commit metadata to GitHub
-bandgit push -p ~/Music/GarageBand/meaningful_stone.band
+# 3. For any project, just run `bandgit hud` (auto-inits with your R2 defaults!) or attach a GitHub metadata repo:
+bandgit hud ~/Music/GarageBand/meaningful_stone.band
+bandgit remote set -p ~/Music/GarageBand/meaningful_stone.band \
+  --git-url https://github.com/<you>/meaningful-stone-meta.git
 
-# 4. Free gigabytes locally while keeping history & diffs offline!
-bandgit prune-local -p ~/Music/GarageBand/meaningful_stone.band --keep-head
+# 4. Push deduplicated chunks to R2 + commit metadata to GitHub, then free local cache!
+bandgit push -p ~/Music/GarageBand/meaningful_stone.band
+bandgit prune-local -p ~/Music/GarageBand/meaningful_stone.band
 ```
 
 ### Lightweight Collaborator Clone (Lazy Audio Fetch)

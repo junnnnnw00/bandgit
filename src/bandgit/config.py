@@ -112,6 +112,53 @@ class RemoteConfig:
         return cls(**known)
 
 
+def global_config_path() -> Path:
+    """User-level global defaults path (~/.config/bandgit/config.json). Never stores secrets."""
+    env_override = os.environ.get("BANDGIT_GLOBAL_CONFIG")
+    if env_override:
+        return Path(env_override).expanduser().resolve()
+    return Path.home() / ".config" / "bandgit" / "config.json"
+
+
+def load_global_default_remote() -> RemoteConfig:
+    """Load non-secret default remote settings (e.g., global Cloudflare R2 bucket)."""
+    p = global_config_path()
+    if not p.is_file():
+        return RemoteConfig()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return RemoteConfig.from_dict(data.get("default_remote"))
+    except Exception:
+        return RemoteConfig()
+
+
+def save_global_default_remote(remote: RemoteConfig) -> Path:
+    """Persist non-secret default remote settings to ~/.config/bandgit/config.json."""
+    p = global_config_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    existing: dict[str, Any] = {}
+    if p.is_file():
+        try:
+            existing = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    # Never copy a per-project git_url into global defaults unless explicitly passed
+    existing["default_remote"] = remote.to_dict()
+    p.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return p
+
+
+def clear_global_default_remote() -> None:
+    p = global_config_path()
+    if p.is_file():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data.pop("default_remote", None)
+            p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        except Exception:
+            pass
+
+
 @dataclass
 class ProjectConfig:
     """Repository metadata stored in meta/project.json (safe to commit to GitHub)."""

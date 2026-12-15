@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bandgit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Git-style version control, cloud lazy-fetch, lock collaboration, and visual/audio diff for macOS GarageBand (.band) projects"
 readme = "README.md"
 license = { text = "MIT" }

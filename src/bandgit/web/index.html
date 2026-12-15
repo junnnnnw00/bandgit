@@ -163,6 +163,7 @@
     <span id="lockPill" class="pill">Unlocked</span>
   </div>
   <div class="actions">
+    <button id="btnSync" onclick="syncCloud()" title="Push to R2/GitHub and free local audio cache">☁️ Sync</button>
     <button id="btnLock" onclick="toggleLock()">🔒 Lock</button>
     <button onclick="refreshAll()">↻ Refresh</button>
   </div>
@@ -525,6 +526,28 @@ async function restoreCommit(id, shortId) {
     toast('↩ Restored ' + shortId + (res.backup_commit_id ? ' (backup: ' + res.backup_commit_id.slice(0,8) + ')' : ''));
     await refreshAll();
   } catch (e) { toast('Restore failed: ' + e.message); }
+}
+
+async function syncCloud() {
+  const btn = document.getElementById('btnSync');
+  btn.disabled = true;
+  btn.textContent = '☁️ Syncing…';
+  try {
+    const res = await api('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prune: true }),
+    });
+    const up = res.push?.uploaded_chunks ?? 0;
+    const freed = fmtBytes(res.prune?.freed_bytes ?? 0);
+    toast(`☁️ Synced! Uploaded ${up} chunk(s), freed ${freed} local cache`);
+    await refreshAll();
+  } catch (e) {
+    toast('Sync error: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '☁️ Sync';
+  }
 }
 
 async function toggleLock() {

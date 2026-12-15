@@ -35,6 +35,7 @@ from .config import (
     ProjectConfig,
     RemoteConfig,
     detect_default_author,
+    load_global_default_remote,
     repo_dir_for_band,
 )
 from .parser.bundle import (
@@ -185,12 +186,24 @@ class BandRepo:
         (repo_dir / "meta" / "refs" / "heads").mkdir(parents=True, exist_ok=True)
         (repo_dir / "meta" / "locks").mkdir(parents=True, exist_ok=True)
 
+        default_remote = load_global_default_remote()
+        # Inherit global S3/R2/local chunk backend automatically; keep per-project git_url empty
+        inherited_remote = RemoteConfig(
+            git_url="",
+            git_branch=default_remote.git_branch or "main",
+            storage_type=default_remote.storage_type,
+            s3_endpoint=default_remote.s3_endpoint,
+            s3_bucket=default_remote.s3_bucket,
+            s3_region=default_remote.s3_region or "auto",
+            s3_prefix=default_remote.s3_prefix or "chunks",
+            local_storage_path=default_remote.local_storage_path,
+        )
         cfg = ProjectConfig(
             project_name=band_path.stem,
             band_name=band_path.name,
             created_at=_utc_now_iso(),
             chunk_size=DEFAULT_CHUNK_SIZE,
-            remote=RemoteConfig(),
+            remote=inherited_remote,
         )
         (repo_dir / "meta" / "project.json").write_text(
             json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False) + "\n",
