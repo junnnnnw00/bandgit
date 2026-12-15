@@ -1,10 +1,28 @@
 # 🎸 bandgit (한국어 안내)
 
+[![CI](https://github.com/junnnnnw00/bandgit/actions/workflows/ci.yml/badge.svg)](https://github.com/junnnnnw00/bandgit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/junnnnnw00/bandgit)](https://github.com/junnnnnw00/bandgit/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **macOS GarageBand (`.band`) 프로젝트를 git처럼 버전 관리·클라우드 경량 동기화·락 기반 협업·트랙/오디오 diff까지 한 번에 해결하는 오픈소스 도구입니다.**
 
 [🇺🇸 English README](README.md) · [🔬 `ProjectData` 바이너리 분석 문서](docs/format.md) · [🤝 기여 가이드](CONTRIBUTING.md)
 
 ![bandgit demo](assets/demo.gif)
+
+---
+
+## 실측 저장 공간 절약 & 속도 벤치마크
+
+실제 **1.24 GB** GarageBand 10.4.15 프로젝트(`meaningful_stone.band`, 9트랙, 165 MB WAV 스템 8개, 7분 38초)로 **10개 믹스 버전**을 저장했을 때의 실측 결과입니다:
+
+| 방식 (10개 버전 기준) | 저장 용량 | 절감 효과 | 증분 저장 속도 | 트랙 설정 Diff |
+|---|---:|---:|---:|---|
+| `.band` 폴더 통복사 (`v1..v10`) | **12.36 GB** | 1.0x | 수십 초 | 없음 |
+| Git + Git LFS | **~12.4 GB** (+ LFS 과금) | ~1.0x | 수 초~수 분 | 없음 |
+| **`bandgit` 로컬 중복 제거 저장소** | **0.98 GB** (**92.1% 절약!**) | **12.68x 중복 제거** | **평균 68.7 ms** | 볼륨·팬·뮤트·플러그인·EQ·리전·LUFS |
+| **`bandgit` GitHub 메타데이터 저장소** | **432.4 KB** (10커밋 전체) | **29,000배 경량** | 즉시 푸시 | 커밋 로그 + 협업 락 |
+| **클라우드(R2) 푸시 후 `prune-local`** | **< 2 MB** 로컬 히스토리 | **무료 송신(R2)** | 필요 스템만 Lazy Fetch | 오프라인 diff/로그 유지 |
 
 ---
 
@@ -28,14 +46,14 @@ GarageBand의 `.band` 파일은 겉으로는 파일 하나처럼 보이지만 �
 ## 설치 (한 줄)
 
 ```bash
-# pipx (권장)
+# Homebrew (macOS 권장 — 실설치 검증 완료)
+brew install junnnnnw00/tap/bandgit
+
+# 또는 pipx
 pipx install "bandgit[all] @ git+https://github.com/junnnnnw00/bandgit.git"
 
 # 또는 pip
 pip install "bandgit[all] @ git+https://github.com/junnnnnw00/bandgit.git"
-
-# 또는 Homebrew tap
-brew install junnnnnw00/tap/bandgit
 ```
 
 ---

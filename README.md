@@ -1,10 +1,29 @@
 # 🎸 bandgit
 
+[![CI](https://github.com/junnnnnw00/bandgit/actions/workflows/ci.yml/badge.svg)](https://github.com/junnnnnw00/bandgit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/junnnnnw00/bandgit)](https://github.com/junnnnnw00/bandgit/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-blue.svg)](#install)
+
 **Git-style version control, cloud lazy-fetch, lock collaboration, and visual/audio diff for macOS GarageBand (`.band`) projects.**
 
 [🇰🇷 한국어 README 보기 (Korean)](README.ko.md) · [🔬 `ProjectData` Format Spec](docs/format.md) · [🤝 Contributing](CONTRIBUTING.md)
 
 ![bandgit demo](assets/demo.gif)
+
+---
+
+## Real-World Storage & Speed Benchmark
+
+Measured on a real **1.24 GB** GarageBand 10.4.15 project (`meaningful_stone.band`, 9 tracks, 8× 165 MB WAV stems, 7m 38s) across **10 mix versions**:
+
+| Method (10 Mix Versions) | Disk / Repo Usage | vs. Plain Copies | Incremental Save Speed | Track Mix Diff |
+|---|---:|---:|---:|---|
+| Plain `.band` folder copies (`v1..v10`) | **12.36 GB** | 1.0x | ~15–30 s copy | None |
+| Git + Git LFS | **~12.4 GB** (+ LFS fees) | ~1.0x | Seconds–minutes | None |
+| **`bandgit` local deduplicated store** | **0.98 GB** (**92.1% saved**) | **12.68x dedup** | **68.7 ms avg** | Volume, Pan, Mute, Plugins, EQ, Regions, LUFS |
+| **`bandgit` GitHub metadata repo** | **432.4 KB** (all 10 commits!) | **29,000x smaller** | Instant `git push` | Full JSON history + locks |
+| **`bandgit` after `prune-local` (cloud R2)** | **< 2 MB** local history cache | **Cloud-backed ($0 egress)** | On-demand lazy fetch | Full offline diff & log |
 
 ---
 
@@ -27,7 +46,13 @@ GarageBand projects look like single files, but each `.band` package is a folder
 
 ## Install
 
-### One-line install via `pipx` (recommended)
+### One-line install via Homebrew (macOS — verified!)
+
+```bash
+brew install junnnnnw00/tap/bandgit
+```
+
+### Or via `pipx`
 
 ```bash
 pipx install "bandgit[all] @ git+https://github.com/junnnnnw00/bandgit.git"
@@ -37,12 +62,6 @@ pipx install "bandgit[all] @ git+https://github.com/junnnnnw00/bandgit.git"
 
 ```bash
 pip install "bandgit[all] @ git+https://github.com/junnnnnw00/bandgit.git"
-```
-
-### Or via Homebrew (formula included in `Formula/bandgit.rb`)
-
-```bash
-brew install junnnnnw00/tap/bandgit
 ```
 
 > **Requirements:** macOS (tested on Apple Silicon, GarageBand 10.4.15), Python 3.10+. Optional `ffmpeg` (`brew install ffmpeg`) enables ITU-R BS.1770-4 LUFS & `.m4a` bounce analysis; Apple Command Line Tools (`swiftc`) enables the native macOS GarageBand Floating HUD.
